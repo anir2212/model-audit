@@ -31,8 +31,14 @@ def population_stability(expected, actual, bins=10):
         raise ValueError("nonempty distributions required")
     edges = np.unique(np.quantile(expected, np.linspace(0, 1, bins + 1)))
     if len(edges) < 3:
-        return 0.0
-    edges[0], edges[-1] = -np.inf, np.inf
+        # Quantiles collapse for constant or heavily tied data: give each value its own bin.
+        values = np.unique(expected)
+        if len(values) == 1:
+            edges = np.array([-np.inf, values[0], np.nextafter(values[0], np.inf), np.inf])
+        else:
+            edges = np.concatenate(([-np.inf], (values[:-1] + values[1:]) / 2, [np.inf]))
+    else:
+        edges[0], edges[-1] = -np.inf, np.inf
     e = np.histogram(expected, bins=edges)[0] / len(expected)
     a = np.histogram(actual, bins=edges)[0] / len(actual)
     e, a = np.clip(e, 1e-6, None), np.clip(a, 1e-6, None)

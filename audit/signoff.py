@@ -39,10 +39,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import json
+import os
 import re
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from audit import paths
@@ -209,6 +212,25 @@ def append_signoff(log_path: Path, request: dict, bundle: dict, plan: dict, plan
     today = today or dt.date.today()
     now = now or dt.datetime.now(dt.timezone.utc)
     log_path = Path(log_path)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with _locked(log_path.parent):
+        return _append_locked(log_path, request, bundle, plan, plan_sha256, workpaper,
+                              source_check, today, now, signer)
+
+
+@contextmanager
+def _locked(directory: Path):
+    """Hold an exclusive advisory lock so two writers cannot take one sequence number."""
+    handle = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(handle)
+
+
+def _append_locked(log_path, request, bundle, plan, plan_sha256, workpaper, source_check,
+                   today, now, signer) -> dict:
     records, chain_break, _ = read_log(log_path)
     reasons = blockers(request, bundle, plan, workpaper, source_check, chain_break, today)
     if signer and not reasons:
@@ -233,7 +255,6 @@ def append_signoff(log_path: Path, request: dict, bundle: dict, plan: dict, plan
         if checked["status"] != VALID:
             raise SignoffRefused([f"new signature did not verify: {checked['detail']}"])
     record["record_sha256"] = _record_hash(record)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a") as handle:
         handle.write(json.dumps(record, sort_keys=True) + "\n")
     return record
