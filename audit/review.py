@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 
 from audit.registry import classify
 
@@ -56,7 +57,8 @@ def reevaluate(bundle: dict, plan: dict) -> list[dict]:
             value = test["values"].get(metric)
             if metric not in test["values"]:
                 current, reason = "unmeasured", f"metric {metric!r} not in saved evidence"
-            elif isinstance(value, bool) or not isinstance(value, (int, float)):
+            elif (isinstance(value, bool) or not isinstance(value, (int, float))
+                  or not math.isfinite(value)):
                 current, reason = "unmeasured", f"metric {metric!r} is not a number"
             else:
                 current = classify(test_id, test["values"][metric], plan)

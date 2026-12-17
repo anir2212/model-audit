@@ -5,7 +5,8 @@ import json
 import re
 from urllib.request import Request, urlopen
 
-NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?")
+# Every digit run counts, including ".5", "USD5000" and exponents.
+NUMBER = re.compile(r"-?(?:\d+(?:\.\d+)?|(?<!\d)\.\d+)(?:[eE][+-]?\d+)?")
 
 
 def allowed_numbers(evidence):

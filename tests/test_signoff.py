@@ -1,9 +1,12 @@
 """Sign-off log tests. Every record here is an EXAMPLE written to a temporary folder."""
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
+from audit import signoff
 from audit.signoff import (GENESIS, SignoffRefused, anchor_snapshot, append_signoff,
                            assess, check_anchor, main, read_log)
 from conftest import EXAMPLE_OWNER, TODAY, redigest
@@ -224,3 +227,25 @@ def test_repository_ships_only_an_empty_template():
     assert template["owner"] == "" and template["decision"] == "" and template["date"] == ""
     assert template["sequence"] is None and template["conditions"] == []
     assert "/reviews/signoffs.jsonl" in (ROOT / ".gitignore").read_text().splitlines()
+
+
+def test_two_writers_cannot_take_the_same_sequence_number(signoff_case, monkeypatch):
+    real_read = signoff.read_log
+
+    def slow_read(path):
+        result = real_read(path)
+        time.sleep(0.2)  # widen the gap between reading the head and appending
+        return result
+
+    monkeypatch.setattr(signoff, "read_log", slow_read)
+    writers = [threading.Thread(target=append_signoff, args=(
+        signoff_case.log, signoff_case.request(), signoff_case.bundle, signoff_case.plan,
+        signoff_case.plan_sha, signoff_case.workpaper(), signoff_case.source_match),
+        kwargs={"today": TODAY}) for _ in range(2)]
+    for writer in writers:
+        writer.start()
+    for writer in writers:
+        writer.join()
+    records, chain_break, problem = real_read(signoff_case.log)
+    assert [record["sequence"] for record in records] == [1, 2]
+    assert chain_break is None, problem
