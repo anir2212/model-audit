@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install pinned requirements
+        run: python -m pip install -r requirements.txt
+      - name: Unit tests
+        # The tests that need the raw UCI German archive skip: CI does not download data.
+        run: make test PYTHON=python
+      - name: No private key or real sign-off log is tracked
+        run: make key-check PYTHON=python
