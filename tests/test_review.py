@@ -101,6 +101,21 @@ def test_added_removed_and_missing_thresholds_are_stale():
     assert row["current_status"] == "unmeasured" and row["stale"]
 
 
+def test_metric_change_neither_clears_nor_reuses_the_old_confirmation():
+    # The saved confirmation value measured ECE; it says nothing about a Brier threshold.
+    bundle = _bundle()
+    bundle["tests"]["CAL-ECE-01"]["values"]["brier"] = 0.15
+    renamed = _plan(**{"CAL-ECE-01": {"metric": "brier", "warn_above": 0.1, "fail_above": 0.2}})
+    finding = current_findings(bundle, renamed)[0]
+    assert finding["current_status"] == "warn"
+    assert finding["confirmation"] == "not_run_under_current_plan"
+    # A metric absent from the saved evidence is unmeasured, not cleared.
+    absent = _plan(**{"CAL-ECE-01": {"metric": "log_loss", "warn_above": 0.1, "fail_above": 0.2}})
+    finding = current_findings(_bundle(), absent)[0]
+    assert finding["current_status"] == "unmeasured"
+    assert finding["confirmation"] == "unmeasured_under_current_plan"
+
+
 def test_confirmation_scope_never_claims_time_independence():
     german = confirmation_scope(_bundle())
     assert german["kind"] == "reused_test_rows" and not german["independent_in_time"]
