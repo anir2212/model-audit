@@ -43,6 +43,11 @@ def confirmation_scope(bundle: dict) -> dict:
             "label": "Unrecognized confirmation source; treat it as not independent."}
 
 
+def _number(value) -> bool:
+    return (not isinstance(value, bool) and isinstance(value, (int, float))
+            and math.isfinite(value))
+
+
 def reevaluate(bundle: dict, plan: dict) -> list[dict]:
     """Compare every stored test status with its status under `plan`."""
     thresholds = plan["thresholds"]
@@ -57,8 +62,7 @@ def reevaluate(bundle: dict, plan: dict) -> list[dict]:
             value = test["values"].get(metric)
             if metric not in test["values"]:
                 current, reason = "unmeasured", f"metric {metric!r} not in saved evidence"
-            elif (isinstance(value, bool) or not isinstance(value, (int, float))
-                  or not math.isfinite(value)):
+            elif not _number(value):
                 current, reason = "unmeasured", f"metric {metric!r} is not a number"
             else:
                 current = classify(test_id, test["values"][metric], plan)
@@ -90,12 +94,18 @@ def current_findings(bundle: dict, plan: dict) -> list[dict]:
         threshold = row["current_threshold"]
         metric = threshold["metric"] if threshold else None
         old = stored.get(test_id, {})
-        confirmation = old.get("confirmation", "not_run")
-        if row["current_status"] in FLAG_STATUSES and "confirmation_value" in old:
+        stored_threshold = row["stored_threshold"] or {}
+        # The saved confirmation value measured the run-time metric; it cannot be classified
+        # against a threshold on a different metric.
+        same_metric = metric is not None and stored_threshold.get("metric") == metric
+        if row["current_status"] in FLAG_STATUSES and same_metric and _number(
+                old.get("confirmation_value")):
             confirm_status = classify(test_id, old["confirmation_value"], plan)
             confirmation = "reproduced" if confirm_status in FLAG_STATUSES else "not_reproduced"
         elif row["current_status"] in FLAG_STATUSES:
             confirmation = "not_run_under_current_plan"
+        elif row["current_status"] == "unmeasured":
+            confirmation = "unmeasured_under_current_plan"
         else:
             confirmation = "cleared_under_current_plan"
         findings.append({

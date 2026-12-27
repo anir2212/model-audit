@@ -194,6 +194,8 @@ def test_separate_anchor_detects_truncation_and_rewrite(signoff_case, tmp_path):
 
 
 def test_anchor_cli_exports_only_valid_log_and_refuses_overwrite(signoff_case, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("MODELAUDIT_AUDIT_DIR", str(signoff_case.audit))
+    monkeypatch.setenv("MODELAUDIT_WORKPAPER_DIR", str(signoff_case.workpapers))
     monkeypatch.setenv("MODELAUDIT_SIGNOFF_LOG", str(signoff_case.log))
     anchor = tmp_path / "anchor.json"
     assert main(["anchor", "--output", str(anchor)]) == 2 and not anchor.exists()

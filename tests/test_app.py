@@ -31,8 +31,11 @@ def _evidence_copy(tmp_path):
     return target
 
 
-def test_console_loads_measured_bundle():
-    app = AppTest.from_file(APP, default_timeout=30).run()
+def test_console_loads_measured_bundle(monkeypatch, tmp_path):
+    # Committed evidence, so a fresh checkout does not depend on the ignored runs/ folder.
+    workpapers = tmp_path / 'workpapers'
+    shutil.copytree(ROOT / 'evidence/workpapers', workpapers)
+    app = _run(monkeypatch, _evidence_copy(tmp_path), workpapers=workpapers)
     assert not app.exception
     assert len(app.tabs) == 5
     assert [m.label for m in app.metric] == ['Test cohort rows', 'Registered tests', 'Findings']
